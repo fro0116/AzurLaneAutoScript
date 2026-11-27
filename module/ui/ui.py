@@ -8,6 +8,7 @@ from module.exercise.assets import EXERCISE_PREPARATION
 from module.handler.assets import (AUTO_SEARCH_MENU_EXIT, BATTLE_PASS_NEW_SEASON, BATTLE_PASS_NOTICE, GAME_TIPS,
                                    LOGIN_ANNOUNCE, LOGIN_ANNOUNCE_2, LOGIN_CHECK, LOGIN_RETURN_SIGN,
                                    MAINTENANCE_ANNOUNCE, MONTHLY_PASS_NOTICE)
+from module.combat.assets import TOUCH_TO_CONTINUE
 from module.handler.info_handler import InfoHandler
 from module.logger import logger
 from module.map.assets import (FLEET_PREPARATION, MAP_PREPARATION,
@@ -512,6 +513,12 @@ class UI(InfoHandler):
         # Has a popup_confirm variant
         # so must take precedence
         if self.ui_page_os_popups():
+            return True
+
+        # Battle result screen (coalition, campaign), which stays on screen when a task is
+        # stopped or fails during combat. Template is from the jp client, other servers
+        # fall back to it and simply do not match.
+        if self.appear_then_click(TOUCH_TO_CONTINUE, offset=(30, 30), interval=2):
             return True
 
         # Research popup, lost connection popup

@@ -121,3 +121,36 @@ def test_os_popups_none_appearing():
 
     assert ui.ui_page_os_popups() is False
     assert ui.device.clicks == []
+
+
+def make_ui_additional(appearing):
+    """
+    Build a UI whose ui_additional() only matches `appearing`.
+
+    The battle result check runs before the other popups, so the later branches
+    do not need to be stubbed.
+    """
+    ui = object.__new__(UI)
+    ui._opsi_reset_fleet_preparation_click = 0
+    ui.device = SimpleNamespace(clicks=[])
+    ui.device.click = ui.device.clicks.append
+    ui.ui_page_os_popups = lambda *args, **kwargs: False
+
+    def appear_then_click(button, **kwargs):
+        if button is not appearing:
+            return False
+        ui.device.click(button)
+        return True
+
+    ui.appear_then_click = appear_then_click
+    return ui
+
+
+def test_battle_result_is_clicked_away():
+    """A battle result left by a stopped task keeps page detection from starting."""
+    from module.combat.assets import TOUCH_TO_CONTINUE
+
+    ui = make_ui_additional(TOUCH_TO_CONTINUE)
+
+    assert ui.ui_additional() is True
+    assert ui.device.clicks == [TOUCH_TO_CONTINUE]
