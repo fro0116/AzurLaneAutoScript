@@ -240,13 +240,21 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
                 logger.critical('Please set emulator resolution to 1280x720')
                 raise RequestHumanTakeover
 
+    def is_screen_black(self):
+        """
+        Returns:
+            bool: If the whole screenshot is pure black, e.g. the device sleeps or the game
+                died behind a black screen.
+        """
+        return sum(get_color(self.image, area=(0, 0, 1280, 720))) < 1
+
     def check_screen_black(self):
         if self._screen_black_checked:
             return True
         # Check screen color
         # May get a pure black screenshot on some emulators.
         color = get_color(self.image, area=(0, 0, 1280, 720))
-        if sum(color) < 1:
+        if self.is_screen_black():
             if self.config.Emulator_Serial == 'wsa-0':
                 for _ in range(2):
                     display = self.get_display_id()

@@ -14,7 +14,8 @@ from module.map.assets import (FLEET_PREPARATION, MAP_PREPARATION,
                                MAP_PREPARATION_CANCEL, WITHDRAW)
 from module.meowfficer.assets import MEOWFFICER_BUY
 from module.ocr.ocr import Ocr
-from module.os_handler.assets import (AUTO_SEARCH_REWARD, EXCHANGE_CHECK, RESET_FLEET_PREPARATION, RESET_TICKET_POPUP)
+from module.os_handler.assets import (AUTO_SEARCH_REWARD, CLICK_SAFE_AREA, EXCHANGE_CHECK, GET_ADAPTABILITY,
+                                      RESET_FLEET_PREPARATION, RESET_TICKET_POPUP)
 from module.raid.assets import *
 from module.ui.assets import *
 from module.ui.page import Page, page_academy, page_campaign, page_event, page_main, page_main_white, page_sp, \
@@ -172,9 +173,17 @@ class UI(InfoHandler):
         """
         logger.info("UI get current page")
 
-        @run_once
+        # Not run_once: the game can be closed or killed while Alas is waiting for a page,
+        # and a black screenshot is what the device shows then. Both must end in an app
+        # start instead of GamePageUnknownError, which stops the whole scheduler.
         def app_check():
-            if not self.device.app_is_running():
+            try:
+                running = self.device.app_is_running()
+            except Exception as e:
+                # A failed adb/uiautomator2 call is not a closed game, retry on the next tick
+                logger.warning(f'Failed to query current app: {e}')
+                return
+            if not running:
                 raise GameNotRunningError("Game not running")
 
         @run_once
@@ -183,6 +192,9 @@ class UI(InfoHandler):
                 self.device.uninstall_minicap()
 
         orientation_timer = Timer(5)
+        app_timer = Timer(3)
+        # Screen stays black when the device sleeps or the game died behind a black screen
+        black_timer = Timer(6).start()
 
         timeout = Timer(10, count=20).start()
         while 1:
@@ -208,6 +220,13 @@ class UI(InfoHandler):
 
             # Unknown page but able to handle
             logger.info("Unknown ui page")
+            if self.device.is_screen_black():
+                logger.info("Screen is black, wake the device")
+                self.device.wake()
+                if black_timer.reached():
+                    raise GameNotRunningError("Game screen stayed black")
+                continue
+            black_timer.reset()
             if self.appear_then_click(GOTO_MAIN, offset=(30, 30), interval=2):
                 timeout.reset()
                 continue
@@ -221,7 +240,9 @@ class UI(InfoHandler):
                 timeout.reset()
                 continue
 
-            app_check()
+            if app_timer.reached():
+                app_check()
+                app_timer.reset()
             minicap_check()
             # continuously check rotation
             if orientation_timer.reached():
@@ -471,6 +492,11 @@ class UI(InfoHandler):
             logger.info(f'UI additional: {EXCHANGE_CHECK} -> {GOTO_MAIN}')
             GOTO_MAIN.clear_offset()
             self.device.click(GOTO_MAIN)
+            return True
+        # Adaptability optimization, shown after clearing zones and when entering OpSi with pending upgrades
+        if self.appear(GET_ADAPTABILITY, offset=(30, 30), interval=3):
+            logger.info(f'UI additional: {GET_ADAPTABILITY} -> {CLICK_SAFE_AREA}')
+            self.device.click(CLICK_SAFE_AREA)
             return True
 
         return False
