@@ -135,6 +135,7 @@ def make_ui_additional(appearing):
     ui.device = SimpleNamespace(clicks=[])
     ui.device.click = ui.device.clicks.append
     ui.ui_page_os_popups = lambda *args, **kwargs: False
+    ui.ui_reconnect_popups = lambda *args, **kwargs: False
 
     def appear_then_click(button, **kwargs):
         if button is not appearing:
@@ -154,3 +155,41 @@ def test_battle_result_is_clicked_away():
 
     assert ui.ui_additional() is True
     assert ui.device.clicks == [TOUCH_TO_CONTINUE]
+
+
+def make_reconnect_ui(appearing):
+    """
+    Build a UI whose asset matchers only match `appearing`.
+    """
+    ui = object.__new__(UI)
+    ui.device = SimpleNamespace(clicks=[])
+    ui.device.click = ui.device.clicks.append
+    ui.appear = lambda button, **kwargs: button is appearing
+    return ui
+
+
+def test_reconnect_popup_is_clicked_away():
+    """The game drops its connection on any page, not only inside the island."""
+    from module.ui.assets import RECONNECT
+
+    ui = make_reconnect_ui(RECONNECT)
+
+    assert ui.ui_reconnect_popups() is True
+    assert ui.device.clicks == [RECONNECT]
+
+
+def test_reconnect_loading_is_waited_through():
+    """The game reloads behind a LOADING screen after reconnecting."""
+    from module.ui.assets import RECONNECT_LOADING
+
+    ui = make_reconnect_ui(RECONNECT_LOADING)
+
+    assert ui.ui_reconnect_popups() is True
+    assert ui.device.clicks == []
+
+
+def test_no_reconnect_popup():
+    ui = make_reconnect_ui(None)
+
+    assert ui.ui_reconnect_popups() is False
+    assert ui.device.clicks == []

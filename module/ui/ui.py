@@ -502,6 +502,21 @@ class UI(InfoHandler):
 
         return False
 
+    def ui_reconnect_popups(self):
+        """
+        The game drops its server connection when the device sleeps or the network blips. The
+        next request fails with a reconnect popup, then the game reloads behind a LOADING screen.
+        Page detection would take both for an unsupported page and fail with
+        GamePageUnknownError before any task loop sees them.
+        """
+        if self.appear(RECONNECT, offset=(20, 20), interval=3):
+            logger.info('Game connection lost, reconnect')
+            self.device.click(RECONNECT)
+            return True
+        if self.appear(RECONNECT_LOADING, offset=(20, 20)):
+            return True
+        return False
+
     def ui_additional(self, get_ship=True):
         """
         Handle all annoying popups during UI switching.
@@ -509,6 +524,10 @@ class UI(InfoHandler):
         Args:
             get_ship:
         """
+        # Connection lost, can appear over any page
+        if self.ui_reconnect_popups():
+            return True
+
         # Popups appear at page_os
         # Has a popup_confirm variant
         # so must take precedence

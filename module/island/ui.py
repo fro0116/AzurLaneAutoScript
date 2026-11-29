@@ -272,39 +272,14 @@ class IslandUI(UI):
             return True
         return False
 
-    def handle_island_reconnect(self):
-        """
-        The game drops its server connection while the device sleeps, e.g. during a long computation.
-        The next request then fails with a NotConnected popup, or the game reconnects behind a white
-        loading screen, which must not be taken as a get items band.
-        """
-        if self.appear(ISLAND_RECONNECT, offset=(20, 20), interval=3):
-            logger.info('Game connection lost, reconnect')
-            self.device.click(ISLAND_RECONNECT)
-            return True
-        if self.appear(ISLAND_RECONNECT_LOADING, offset=(20, 20)):
-            return True
-        return False
-
     def handle_island_additional(self):
-        if self.handle_island_reconnect():
+        if self.ui_reconnect_popups():
             return True
         if self.handle_island_get_items():
             return True
         if self.handle_island_level_up():
             return True
         return False
-
-    def ui_additional(self, get_ship=True):
-        """
-        Island tasks switch pages with the same UI code as the rest of Alas, so a dropped
-        connection has to be handled here as well. The game reloads behind a loading screen
-        after reconnecting, which page detection would otherwise take for an unsupported page
-        and fail with GamePageUnknownError before any island task loop sees it.
-        """
-        if self.handle_island_reconnect():
-            return True
-        return super().ui_additional(get_ship=get_ship)
 
     def is_button_selected(self, button, color=(57, 189, 255), threshold=30, count=100):
         """

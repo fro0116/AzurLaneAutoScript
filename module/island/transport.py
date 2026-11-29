@@ -704,7 +704,7 @@ class IslandTransport(IslandExchange):
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=timeout):
             if self.appear(ISLAND_TRANSPORT_LIST_CHECK, offset=(20, 20)):
                 return True
-            if self.handle_island_reconnect():
+            if self.ui_reconnect_popups():
                 # The request was lost, click again after reconnecting
                 reconnected = True
                 timeout.reset()
