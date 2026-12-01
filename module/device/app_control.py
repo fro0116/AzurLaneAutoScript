@@ -28,7 +28,22 @@ class AppControl(Adb, WSA, Uiautomator2):
     def app_is_running(self) -> bool:
         package = self.app_current()
         logger.attr('Package_name', package)
-        return package == self.package
+        if package != self.package:
+            return False
+        if self.config.Emulator_ControlMethod not in AppControl._app_u2_family:
+            return True
+
+        # uiautomator2 answers with the last focused package when the game was closed while the
+        # device slept, which made page detection exit with GamePageUnknownError instead of
+        # starting the game again. mCurrentFocus comes straight from the window manager, so ask
+        # it as well. Engines whose dump format is unknown raise, keep the uiautomator2 answer.
+        try:
+            package_adb = self.app_current_adb()
+        except Exception as e:
+            logger.warning(f'Failed to query the focused app from adb, trust uiautomator2: {e}')
+            return True
+        logger.attr('Package_name_adb', package_adb)
+        return package_adb == self.package
 
     def app_start(self):
         method = self.config.Emulator_ControlMethod
