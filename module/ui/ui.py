@@ -16,7 +16,7 @@ from module.map.assets import (FLEET_PREPARATION, MAP_PREPARATION,
 from module.meowfficer.assets import MEOWFFICER_BUY
 from module.ocr.ocr import Ocr
 from module.os_handler.assets import (AUTO_SEARCH_REWARD, CLICK_SAFE_AREA, EXCHANGE_CHECK, GET_ADAPTABILITY,
-                                      RESET_FLEET_PREPARATION, RESET_TICKET_POPUP)
+                                      OS_INFO_POPUP, RESET_FLEET_PREPARATION, RESET_TICKET_POPUP)
 from module.raid.assets import *
 from module.ui.assets import *
 from module.ui.page import Page, page_academy, page_campaign, page_event, page_main, page_main_white, page_sp, \
@@ -482,6 +482,10 @@ class UI(InfoHandler):
             logger.critical(
                 "Possible reason #2: Your fleets haven't satisfied the level restrictions in operation siren")
             raise RequestHumanTakeover
+        # OpSi information dialog, closed with its X. RESET_TICKET_POPUP only matches the message
+        # it was made from, while the title bar is the same for every variant of this dialog.
+        if self.appear_then_click(OS_INFO_POPUP, offset=(20, 20), interval=3):
+            return True
         if self.appear_then_click(RESET_TICKET_POPUP, offset=(30, 30), interval=3):
             return True
         if self.appear_then_click(RESET_FLEET_PREPARATION, offset=(30, 30), interval=3):

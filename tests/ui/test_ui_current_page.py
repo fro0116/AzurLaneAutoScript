@@ -123,6 +123,28 @@ def test_os_popups_none_appearing():
     assert ui.device.clicks == []
 
 
+def test_op_si_information_dialog_is_closed():
+    """Monthly reset notice, its message differs per variant but the title bar is the same."""
+    from module.os_handler.assets import OS_INFO_POPUP
+
+    ui = object.__new__(UI)
+    ui._opsi_reset_fleet_preparation_click = 0
+    ui.device = SimpleNamespace(clicks=[])
+    ui.device.click = ui.device.clicks.append
+    ui.appear = lambda button, **kwargs: False
+
+    def appear_then_click(button, **kwargs):
+        if button is not OS_INFO_POPUP:
+            return False
+        ui.device.click(button)
+        return True
+
+    ui.appear_then_click = appear_then_click
+
+    assert ui.ui_page_os_popups() is True
+    assert ui.device.clicks == [OS_INFO_POPUP]
+
+
 def make_ui_additional(appearing):
     """
     Build a UI whose ui_additional() only matches `appearing`.
