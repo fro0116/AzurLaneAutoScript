@@ -290,6 +290,20 @@ class Combat(Level, HPBalancer, Retirement, SubmarineCall, CombatAuto, CombatMan
                     self.device.screenshot_interval_set('combat')
                 break
 
+    def handle_battle_paused(self):
+        """
+        The game pauses the battle when the client loses focus, e.g. when the device sleeps,
+        and the pause menu then stays on screen until someone clicks 戦闘継続.
+
+        Returns:
+            bool: If resumed
+        """
+        if self.appear(BATTLE_PAUSED, offset=(20, 20), interval=2):
+            logger.info(f'{BATTLE_PAUSED} -> resume the battle')
+            self.device.click(BATTLE_PAUSED)
+            return True
+        return False
+
     def handle_battle_preparation(self):
         """
         Returns:
@@ -600,6 +614,8 @@ class Combat(Level, HPBalancer, Retirement, SubmarineCall, CombatAuto, CombatMan
                     break
 
             if self.handle_story_skip(drop=drop):
+                continue
+            if self.handle_battle_paused():
                 continue
             # Combat status
             if not exp_info and self.handle_get_ship(drop=drop):
