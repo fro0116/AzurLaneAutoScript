@@ -273,6 +273,8 @@ class IslandUI(UI):
         return False
 
     def handle_island_additional(self):
+        if self.ui_reconnect_popups():
+            return True
         if self.handle_island_get_items():
             return True
         if self.handle_island_level_up():

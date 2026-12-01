@@ -9,6 +9,7 @@ from module.combat.hp_balancer import HPBalancer
 from module.combat.level import Level
 from module.combat.submarine import SubmarineCall
 from module.combat_ui.assets import *
+from module.exception import ScriptEnd
 from module.handler.auto_search import AutoSearchHandler
 from module.logger import logger
 from module.map.assets import MAP_OFFENSIVE
@@ -289,11 +290,33 @@ class Combat(Level, HPBalancer, Retirement, SubmarineCall, CombatAuto, CombatMan
                     self.device.screenshot_interval_set('combat')
                 break
 
+    def handle_battle_paused(self):
+        """
+        The game pauses the battle when the client loses focus, e.g. when the device sleeps,
+        and the pause menu then stays on screen until someone clicks 戦闘継続.
+
+        Returns:
+            bool: If resumed
+        """
+        if self.appear(BATTLE_PAUSED, offset=(20, 20), interval=2):
+            logger.info(f'{BATTLE_PAUSED} -> resume the battle')
+            self.device.click(BATTLE_PAUSED)
+            return True
+        return False
+
     def handle_battle_preparation(self):
         """
         Returns:
             bool:
         """
+        # A single fleet cannot sortie while a ship is at condition 30 or below, the game shows
+        # a toast instead of confirming. Clicking BATTLE_PREPARATION again changes nothing and
+        # ends in GameTooManyClickError, so wait for the condition to recover instead.
+        if self.appear(SORTIE_LOW_CONDITION, offset=(20, 20), interval=2):
+            logger.warning('A ship is at condition 30 or below, sortie refused, delay the task')
+            self.config.task_delay(minute=30)
+            raise ScriptEnd('Sortie refused by low condition')
+
         if self.appear_then_click(BATTLE_PREPARATION, offset=(20, 20), interval=2):
             return True
 
@@ -591,6 +614,8 @@ class Combat(Level, HPBalancer, Retirement, SubmarineCall, CombatAuto, CombatMan
                     break
 
             if self.handle_story_skip(drop=drop):
+                continue
+            if self.handle_battle_paused():
                 continue
             # Combat status
             if not exp_info and self.handle_get_ship(drop=drop):

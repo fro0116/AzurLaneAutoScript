@@ -8,13 +8,15 @@ from module.exercise.assets import EXERCISE_PREPARATION
 from module.handler.assets import (AUTO_SEARCH_MENU_EXIT, BATTLE_PASS_NEW_SEASON, BATTLE_PASS_NOTICE, GAME_TIPS,
                                    LOGIN_ANNOUNCE, LOGIN_ANNOUNCE_2, LOGIN_CHECK, LOGIN_RETURN_SIGN,
                                    MAINTENANCE_ANNOUNCE, MONTHLY_PASS_NOTICE)
+from module.combat.assets import TOUCH_TO_CONTINUE
 from module.handler.info_handler import InfoHandler
 from module.logger import logger
 from module.map.assets import (FLEET_PREPARATION, MAP_PREPARATION,
-                               MAP_PREPARATION_HARD, MAP_PREPARATION_CANCEL, WITHDRAW)
+                               MAP_PREPARATION_CANCEL, WITHDRAW)
 from module.meowfficer.assets import MEOWFFICER_BUY
 from module.ocr.ocr import Ocr
-from module.os_handler.assets import (AUTO_SEARCH_REWARD, EXCHANGE_CHECK, RESET_FLEET_PREPARATION, RESET_TICKET_POPUP)
+from module.os_handler.assets import (AUTO_SEARCH_REWARD, CLICK_SAFE_AREA, EXCHANGE_CHECK, GET_ADAPTABILITY,
+                                      OS_INFO_POPUP, RESET_FLEET_PREPARATION, RESET_TICKET_POPUP)
 from module.raid.assets import *
 from module.ui.assets import *
 from module.ui.page import Page, page_academy, page_campaign, page_event, page_main, page_main_white, page_sp, \
@@ -51,6 +53,14 @@ class UI(InfoHandler):
 
     def is_in_main(self, offset=(30, 30), interval=0):
         return self.ui_page_appear(page_main, offset=offset, interval=interval)
+
+    def ui_get_known_page(self, offset=(30, 30)):
+        for page in Page.iter_pages():
+            if page.check_button is None:
+                continue
+            if self.ui_page_appear(page=page, offset=offset):
+                return page
+        return None
 
     def ui_main_appear_then_click(self, page, offset=(30, 30), interval=3):
         """
@@ -164,9 +174,17 @@ class UI(InfoHandler):
         """
         logger.info("UI get current page")
 
-        @run_once
+        # Not run_once: the game can be closed or killed while Alas is waiting for a page,
+        # and a black screenshot is what the device shows then. Both must end in an app
+        # start instead of GamePageUnknownError, which stops the whole scheduler.
         def app_check():
-            if not self.device.app_is_running():
+            try:
+                running = self.device.app_is_running()
+            except Exception as e:
+                # A failed adb/uiautomator2 call is not a closed game, retry on the next tick
+                logger.warning(f'Failed to query current app: {e}')
+                return
+            if not running:
                 raise GameNotRunningError("Game not running")
 
         @run_once
@@ -175,6 +193,9 @@ class UI(InfoHandler):
                 self.device.uninstall_minicap()
 
         orientation_timer = Timer(5)
+        app_timer = Timer(3)
+        # Screen stays black when the device sleeps or the game died behind a black screen
+        black_timer = Timer(6).start()
 
         timeout = Timer(10, count=20).start()
         while 1:
@@ -200,6 +221,13 @@ class UI(InfoHandler):
 
             # Unknown page but able to handle
             logger.info("Unknown ui page")
+            if self.device.is_screen_black():
+                logger.info("Screen is black, wake the device")
+                self.device.wake()
+                if black_timer.reached():
+                    raise GameNotRunningError("Game screen stayed black")
+                continue
+            black_timer.reset()
             if self.appear_then_click(GOTO_MAIN, offset=(30, 30), interval=2):
                 timeout.reset()
                 continue
@@ -213,7 +241,9 @@ class UI(InfoHandler):
                 timeout.reset()
                 continue
 
-            app_check()
+            if app_timer.reached():
+                app_check()
+                app_timer.reset()
             minicap_check()
             # continuously check rotation
             if orientation_timer.reached():
@@ -452,6 +482,10 @@ class UI(InfoHandler):
             logger.critical(
                 "Possible reason #2: Your fleets haven't satisfied the level restrictions in operation siren")
             raise RequestHumanTakeover
+        # OpSi information dialog, closed with its X. RESET_TICKET_POPUP only matches the message
+        # it was made from, while the title bar is the same for every variant of this dialog.
+        if self.appear_then_click(OS_INFO_POPUP, offset=(20, 20), interval=3):
+            return True
         if self.appear_then_click(RESET_TICKET_POPUP, offset=(30, 30), interval=3):
             return True
         if self.appear_then_click(RESET_FLEET_PREPARATION, offset=(30, 30), interval=3):
@@ -464,7 +498,27 @@ class UI(InfoHandler):
             GOTO_MAIN.clear_offset()
             self.device.click(GOTO_MAIN)
             return True
+        # Adaptability optimization, shown after clearing zones and when entering OpSi with pending upgrades
+        if self.appear(GET_ADAPTABILITY, offset=(30, 30), interval=3):
+            logger.info(f'UI additional: {GET_ADAPTABILITY} -> {CLICK_SAFE_AREA}')
+            self.device.click(CLICK_SAFE_AREA)
+            return True
 
+        return False
+
+    def ui_reconnect_popups(self):
+        """
+        The game drops its server connection when the device sleeps or the network blips. The
+        next request fails with a reconnect popup, then the game reloads behind a LOADING screen.
+        Page detection would take both for an unsupported page and fail with
+        GamePageUnknownError before any task loop sees them.
+        """
+        if self.appear(RECONNECT, offset=(20, 20), interval=3):
+            logger.info('Game connection lost, reconnect')
+            self.device.click(RECONNECT)
+            return True
+        if self.appear(RECONNECT_LOADING, offset=(20, 20)):
+            return True
         return False
 
     def ui_additional(self, get_ship=True):
@@ -474,10 +528,20 @@ class UI(InfoHandler):
         Args:
             get_ship:
         """
+        # Connection lost, can appear over any page
+        if self.ui_reconnect_popups():
+            return True
+
         # Popups appear at page_os
         # Has a popup_confirm variant
         # so must take precedence
         if self.ui_page_os_popups():
+            return True
+
+        # Battle result screen (coalition, campaign), which stays on screen when a task is
+        # stopped or fails during combat. Template is from the jp client, other servers
+        # fall back to it and simply do not match.
+        if self.appear_then_click(TOUCH_TO_CONTINUE, offset=(30, 30), interval=2):
             return True
 
         # Research popup, lost connection popup
@@ -523,7 +587,6 @@ class UI(InfoHandler):
 
         # Campaign preparation
         if self.appear(MAP_PREPARATION, offset=(30, 30), interval=3) \
-                or self.appear(MAP_PREPARATION_HARD, offset=(30, 30), interval=3) \
                 or self.appear(FLEET_PREPARATION, offset=(20, 50), interval=3) \
                 or self.appear(RAID_FLEET_PREPARATION, offset=(30, 30), interval=3):
             self.device.click(MAP_PREPARATION_CANCEL)

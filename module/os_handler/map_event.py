@@ -31,6 +31,11 @@ class MapEventHandler(EnemySearchingHandler):
         if self.is_in_map():
             return False
 
+        # TOTAL REWARDS of a zone cleared by auto search, its back button is also matched by
+        # GET_ITEMS_1, which clicks CLICK_SAFE_AREA and leaves the dialog on screen
+        if self.appear_then_click(AUTO_SEARCH_REWARD, offset=(50, 50), interval=interval):
+            return True
+
         if self.appear(GET_ITEMS_1, interval=interval):
             if drop:
                 drop.handle_add(main=self, before=2)
