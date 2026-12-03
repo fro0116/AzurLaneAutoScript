@@ -7,7 +7,7 @@ from module.exception import (GameNotRunningError, GamePageUnknownError,
 from module.exercise.assets import EXERCISE_PREPARATION
 from module.handler.assets import (AUTO_SEARCH_MENU_EXIT, BATTLE_PASS_NEW_SEASON, BATTLE_PASS_NOTICE, GAME_TIPS,
                                    LOGIN_ANNOUNCE, LOGIN_ANNOUNCE_2, LOGIN_CHECK, LOGIN_RETURN_SIGN,
-                                   MAINTENANCE_ANNOUNCE, MONTHLY_PASS_NOTICE)
+                                   MAINTENANCE_ANNOUNCE, MONTHLY_PASS_NOTICE, POPUP_CANCEL, POPUP_CONFIRM)
 from module.combat.assets import TOUCH_TO_CONTINUE
 from module.handler.info_handler import InfoHandler
 from module.logger import logger
@@ -484,7 +484,14 @@ class UI(InfoHandler):
             raise RequestHumanTakeover
         # OpSi information dialog, closed with its X. RESET_TICKET_POPUP only matches the message
         # it was made from, while the title bar is the same for every variant of this dialog.
-        if self.appear_then_click(OS_INFO_POPUP, offset=(20, 20), interval=3):
+        # That title bar is shared with the dialogs that ask a question, e.g. the campaign
+        # withdrawal confirmation, which has the same X. Dismissing one of those just cancels
+        # it, so the click that opened it is retried forever. Only a dialog without popup
+        # buttons is a notice to close, the questions are answered by handle_popup_confirm().
+        if self.appear(OS_INFO_POPUP, offset=(20, 20), interval=3) \
+                and not self.appear(POPUP_CANCEL, offset=self._popup_offset) \
+                and not self.appear(POPUP_CONFIRM, offset=self._popup_offset):
+            self.device.click(OS_INFO_POPUP)
             return True
         if self.appear_then_click(RESET_TICKET_POPUP, offset=(30, 30), interval=3):
             return True

@@ -123,26 +123,66 @@ def test_os_popups_none_appearing():
     assert ui.device.clicks == []
 
 
-def test_op_si_information_dialog_is_closed():
-    """Monthly reset notice, its message differs per variant but the title bar is the same."""
-    from module.os_handler.assets import OS_INFO_POPUP
+def make_dialog_ui(appearing):
+    """
+    Build a UI whose matchers only see the 情報 INFORMATION dialog frame.
 
+    Args:
+        appearing (tuple): Buttons the dialog shows, its title bar and any of its popup buttons.
+    """
     ui = object.__new__(UI)
     ui._opsi_reset_fleet_preparation_click = 0
     ui.device = SimpleNamespace(clicks=[])
     ui.device.click = ui.device.clicks.append
-    ui.appear = lambda button, **kwargs: False
+    ui.appear = lambda button, **kwargs: button in appearing
 
     def appear_then_click(button, **kwargs):
-        if button is not OS_INFO_POPUP:
+        if button not in appearing:
             return False
         ui.device.click(button)
         return True
 
     ui.appear_then_click = appear_then_click
+    return ui
+
+
+def test_op_si_information_dialog_is_closed():
+    """Monthly reset notice, its message differs per variant but the title bar is the same."""
+    from module.os_handler.assets import OS_INFO_POPUP
+
+    ui = make_dialog_ui((OS_INFO_POPUP,))
 
     assert ui.ui_page_os_popups() is True
     assert ui.device.clicks == [OS_INFO_POPUP]
+
+
+def test_information_dialog_that_asks_a_question_is_not_dismissed():
+    """
+    The campaign withdrawal confirmation is the same dialog with 戻る / 確定 buttons.
+
+    Closing it with the X cancels the withdrawal, so the click that opened it is
+    repeated until GameTooManyClickError. It must stay for handle_popup_confirm().
+    """
+    from module.handler.assets import POPUP_CANCEL, POPUP_CONFIRM
+    from module.os_handler.assets import OS_INFO_POPUP
+
+    for buttons in ((OS_INFO_POPUP, POPUP_CANCEL), (OS_INFO_POPUP, POPUP_CONFIRM)):
+        ui = make_dialog_ui(buttons)
+
+        assert ui.ui_page_os_popups() is False
+        assert ui.device.clicks == []
+
+
+def test_withdrawal_confirmation_is_confirmed():
+    """ui_additional() reaches handle_popup_confirm() once the OS handler leaves the dialog."""
+    from module.handler.assets import POPUP_CANCEL, POPUP_CONFIRM
+    from module.os_handler.assets import OS_INFO_POPUP
+
+    ui = make_dialog_ui((OS_INFO_POPUP, POPUP_CANCEL, POPUP_CONFIRM))
+
+    assert ui.ui_additional() is True
+    assert len(ui.device.clicks) == 1
+    assert ui.device.clicks[0] is POPUP_CONFIRM
 
 
 def make_ui_additional(appearing):
